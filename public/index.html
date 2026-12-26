@@ -270,6 +270,16 @@
     .anima-search {
       animation: searchPulse 2s infinite;
     }
+
+    .config-tab-btn {
+      color: #9ca3af;
+      border-color: transparent;
+    }
+
+    .config-tab-btn.active {
+      color: #003366;
+      border-color: #003366;
+    }
   </style>
 </head>
 
@@ -304,7 +314,7 @@
 
       <div class="flex items-center gap-2 md:gap-4 flex-shrink min-w-0 cursor-pointer group select-none"
         onclick="showDashboard()">
-        <img src="https://www.aesa.com.pe/wp-content/uploads/2026/02/Logoaesa-05-e1770746213909.png" alt="AESA"
+        <img id="headerLogo" src="https://www.aesa.com.pe/wp-content/uploads/2026/02/Logoaesa-05-e1770746213909.png" alt="AESA"
           class="h-6 sm:h-8 md:h-12 w-auto object-contain transition-transform duration-300 group-hover:scale-105">
 
         <div
@@ -312,17 +322,21 @@
         </div>
 
         <div class="flex flex-col justify-center min-w-0">
-          <span
+          <span id="headerSubtitle"
             class="text-[8px] sm:text-[10px] md:text-xs font-semibold text-gray-400 uppercase tracking-widest leading-tight group-hover:text-aesa-blue transition-colors duration-300 truncate">Portal
             de</span>
-          <span
+          <span id="headerTitle"
             class="text-[10px] sm:text-xs md:text-xl font-bold font-condensed text-aesa-dark leading-none uppercase tracking-wide group-hover:text-black transition-colors duration-300 truncate">Gestión
             Documental</span>
-          <span class="text-[8px] sm:text-[9px] font-bold text-[#2b3a62] leading-tight block mt-0.5">By A.T</span>
+          <span id="headerFooter" class="text-[8px] sm:text-[9px] font-bold text-[#2b3a62] leading-tight block mt-0.5">By A.T</span>
         </div>
       </div>
 
       <div class="flex items-center justify-end flex-shrink-0 gap-1 sm:gap-2 md:gap-4 lg:gap-6">
+        <button onclick="openConfigModal()" id="configBtnHeader"
+          class="bg-white border-2 border-gray-300 text-gray-500 hover:text-aesa-blue hover:border-aesa-blue p-1.5 sm:p-2 rounded-full transition-all duration-300 flex items-center justify-center flex-shrink-0 h-[32px] w-[32px] sm:h-[36px] sm:w-[36px] md:h-auto md:w-auto shadow-sm hover:shadow-md active:scale-95 group">
+          <span class="material-icons text-sm sm:text-base md:text-lg transition-transform duration-300 group-hover:rotate-90">settings</span>
+        </button>
         <button onclick="openEmergencyModal()" id="emergencyFloatingBtnHeader"
           class="bg-red-600 hover:bg-red-700 active:scale-95 text-white font-bold p-2 rounded-full shadow-lg transition-all duration-300 flex items-center justify-center border-2 border-red-400/60 group mr-1">
           <span class="material-icons text-xl">warning</span>
@@ -568,6 +582,204 @@
     </div>
   </div>
 
+  <!-- Modal de Configuración (Admin) -->
+  <div id="configModal"
+    class="fixed inset-0 bg-black/60 z-[95] hidden items-center justify-center p-4 transition-opacity duration-300 backdrop-blur-sm flex opacity-0">
+    <div class="bg-white rounded-2xl w-full max-w-2xl shadow-2xl transform transition-all scale-95 flex flex-col max-h-[90vh]"
+      id="configContainer">
+      <div class="flex items-center justify-between p-5 border-b border-gray-100 bg-aesa-blue rounded-t-2xl text-white shrink-0">
+        <div class="flex items-center gap-3">
+          <span class="material-icons text-2xl">settings</span>
+          <h3 class="text-xl font-bold tracking-wide">Configuración</h3>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="configLogoutBtn" onclick="logoutAdmin()"
+            class="hidden text-white/80 hover:text-white text-xs font-bold uppercase tracking-wide px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 transition-colors">
+            Cerrar sesión
+          </button>
+          <button onclick="closeConfigModal()"
+            class="text-white/70 hover:text-white rounded-full p-1 transition-colors bg-white/10 hover:bg-white/20">
+            <span class="material-icons">close</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Login -->
+      <div id="configLoginView" class="p-6 overflow-y-auto custom-scrollbar">
+        <p class="text-sm text-gray-600 mb-4">Ingresa tus credenciales de administrador para gestionar el contenido de la página.</p>
+        <div class="space-y-3">
+          <div>
+            <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1">Usuario</label>
+            <input type="text" id="cfgLoginId" autocomplete="username"
+              class="w-full p-3 border-2 border-gray-200 rounded-xl focus:outline-none focus:border-aesa-blue text-sm">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1">Contraseña</label>
+            <input type="password" id="cfgLoginPass" autocomplete="current-password"
+              class="w-full p-3 border-2 border-gray-200 rounded-xl focus:outline-none focus:border-aesa-blue text-sm">
+          </div>
+          <p id="cfgLoginError" class="hidden text-xs font-bold text-red-600"></p>
+          <button id="cfgLoginBtn" onclick="attemptAdminLogin()"
+            class="w-full px-5 py-2.5 rounded-lg bg-aesa-blue hover:bg-blue-900 text-white font-bold text-sm shadow-md flex items-center justify-center gap-2 transition-all">
+            <span class="material-icons text-sm">login</span>
+            Ingresar
+          </button>
+        </div>
+      </div>
+
+      <!-- Panel -->
+      <div id="configPanelView" class="hidden flex flex-col overflow-hidden">
+        <div class="flex gap-1 px-4 pt-3 border-b border-gray-100 shrink-0">
+          <button onclick="switchConfigTab('general')" id="configTabBtn-general"
+            class="config-tab-btn px-4 py-2 text-xs font-bold uppercase tracking-wide rounded-t-lg border-b-2">General</button>
+          <button onclick="switchConfigTab('documentos')" id="configTabBtn-documentos"
+            class="config-tab-btn px-4 py-2 text-xs font-bold uppercase tracking-wide rounded-t-lg border-b-2">Documentos</button>
+          <button onclick="switchConfigTab('directos')" id="configTabBtn-directos"
+            class="config-tab-btn px-4 py-2 text-xs font-bold uppercase tracking-wide rounded-t-lg border-b-2">Accesos Directos</button>
+        </div>
+
+        <div class="overflow-y-auto custom-scrollbar p-5 flex-grow">
+
+          <!-- Tab: General -->
+          <div id="configTabGeneral" class="space-y-3">
+            <p class="text-xs text-gray-500 mb-2">Estos campos controlan textos e imágenes globales de la página. Déjalos vacíos para mantener el valor actual.</p>
+            <div>
+              <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1">Título del portal</label>
+              <input type="text" id="cfgTituloHeader" class="w-full p-2.5 border-2 border-gray-200 rounded-lg focus:outline-none focus:border-aesa-blue text-sm">
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1">Subtítulo</label>
+              <input type="text" id="cfgSubtituloHeader" class="w-full p-2.5 border-2 border-gray-200 rounded-lg focus:outline-none focus:border-aesa-blue text-sm">
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1">Texto de pie (bajo el título)</label>
+              <input type="text" id="cfgPieHeader" class="w-full p-2.5 border-2 border-gray-200 rounded-lg focus:outline-none focus:border-aesa-blue text-sm">
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1">URL del logo</label>
+              <input type="text" id="cfgLogoUrl" class="w-full p-2.5 border-2 border-gray-200 rounded-lg focus:outline-none focus:border-aesa-blue text-sm">
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1">URL de imagen de fondo</label>
+              <input type="text" id="cfgFondoUrl" class="w-full p-2.5 border-2 border-gray-200 rounded-lg focus:outline-none focus:border-aesa-blue text-sm">
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1">URL imagen de emergencia</label>
+              <input type="text" id="cfgEmergenciaImgUrl" class="w-full p-2.5 border-2 border-gray-200 rounded-lg focus:outline-none focus:border-aesa-blue text-sm">
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1">URL imagen por defecto (sin foto)</label>
+              <input type="text" id="cfgImagenFallback" class="w-full p-2.5 border-2 border-gray-200 rounded-lg focus:outline-none focus:border-aesa-blue text-sm">
+            </div>
+            <button id="cfgGeneralSaveBtn" onclick="saveGeneralConfig()"
+              class="w-full px-5 py-2.5 rounded-lg bg-aesa-blue hover:bg-blue-900 text-white font-bold text-sm shadow-md flex items-center justify-center gap-2 transition-all mt-2">
+              <span class="material-icons text-sm">save</span>
+              Guardar cambios
+            </button>
+          </div>
+
+          <!-- Tab: Documentos -->
+          <div id="configTabDocumentos" class="hidden space-y-3">
+            <div class="flex items-center justify-between">
+              <p class="text-xs text-gray-500">Documentos y comunicados del portal.</p>
+              <button onclick="openDocumentoForm(null)"
+                class="text-xs font-bold text-white bg-aesa-blue hover:bg-blue-900 px-3 py-1.5 rounded-full flex items-center gap-1 shadow-sm">
+                <span class="material-icons text-sm">add</span> Nuevo
+              </button>
+            </div>
+            <div id="configDocList" class="space-y-2"></div>
+
+            <div id="configDocFormWrap" class="hidden mt-4 p-4 bg-gray-50 rounded-xl border border-gray-200 space-y-2.5">
+              <input type="hidden" id="docFormId">
+              <div>
+                <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1">Título</label>
+                <input type="text" id="docFormTitulo" class="w-full p-2 border-2 border-gray-200 rounded-lg focus:outline-none focus:border-aesa-blue text-sm">
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1">Descripción corta</label>
+                <textarea id="docFormDescCorta" rows="2" class="w-full p-2 border-2 border-gray-200 rounded-lg focus:outline-none focus:border-aesa-blue text-sm resize-none"></textarea>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1">Descripción larga</label>
+                <textarea id="docFormDescLarga" rows="4" class="w-full p-2 border-2 border-gray-200 rounded-lg focus:outline-none focus:border-aesa-blue text-sm resize-none"></textarea>
+              </div>
+              <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1">Categoría</label>
+                  <input type="text" id="docFormCategoria" list="configCategoriasList" class="w-full p-2 border-2 border-gray-200 rounded-lg focus:outline-none focus:border-aesa-blue text-sm">
+                  <datalist id="configCategoriasList"></datalist>
+                  <p class="text-[10px] text-gray-400 mt-0.5">Usa "Comunicado" para el carrusel superior.</p>
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1">Fecha</label>
+                  <input type="date" id="docFormFecha" class="w-full p-2 border-2 border-gray-200 rounded-lg focus:outline-none focus:border-aesa-blue text-sm">
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1">Link de foto</label>
+                <input type="text" id="docFormLinkFoto" class="w-full p-2 border-2 border-gray-200 rounded-lg focus:outline-none focus:border-aesa-blue text-sm">
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1">Link de información</label>
+                <input type="text" id="docFormLinkInfo" class="w-full p-2 border-2 border-gray-200 rounded-lg focus:outline-none focus:border-aesa-blue text-sm">
+              </div>
+              <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1">Orden</label>
+                  <input type="number" id="docFormOrden" class="w-full p-2 border-2 border-gray-200 rounded-lg focus:outline-none focus:border-aesa-blue text-sm">
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1">Estado</label>
+                  <select id="docFormEstado" class="w-full p-2 border-2 border-gray-200 rounded-lg focus:outline-none focus:border-aesa-blue text-sm">
+                    <option value="activo">Activo</option>
+                    <option value="inactivo">Inactivo</option>
+                  </select>
+                </div>
+              </div>
+              <div class="flex gap-2 pt-1">
+                <button onclick="closeDocumentoForm()" class="flex-1 px-4 py-2 rounded-lg text-gray-600 font-bold text-sm hover:bg-gray-200 transition-colors">Cancelar</button>
+                <button onclick="saveDocumentoForm()" class="flex-1 px-4 py-2 rounded-lg bg-aesa-blue hover:bg-blue-900 text-white font-bold text-sm shadow-md transition-all">Guardar</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab: Accesos Directos -->
+          <div id="configTabDirectos" class="hidden space-y-3">
+            <div class="flex items-center justify-between">
+              <p class="text-xs text-gray-500">Accesos rápidos que se muestran en la barra deslizable.</p>
+              <button onclick="openDirectoForm(null)"
+                class="text-xs font-bold text-white bg-aesa-blue hover:bg-blue-900 px-3 py-1.5 rounded-full flex items-center gap-1 shadow-sm">
+                <span class="material-icons text-sm">add</span> Nuevo
+              </button>
+            </div>
+            <div id="configDirList" class="space-y-2"></div>
+
+            <div id="configDirFormWrap" class="hidden mt-4 p-4 bg-gray-50 rounded-xl border border-gray-200 space-y-2.5">
+              <input type="hidden" id="dirFormId">
+              <div>
+                <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1">Título</label>
+                <input type="text" id="dirFormTitulo" class="w-full p-2 border-2 border-gray-200 rounded-lg focus:outline-none focus:border-aesa-blue text-sm">
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1">Link</label>
+                <input type="text" id="dirFormLink" class="w-full p-2 border-2 border-gray-200 rounded-lg focus:outline-none focus:border-aesa-blue text-sm">
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1">Orden</label>
+                <input type="number" id="dirFormOrden" class="w-full p-2 border-2 border-gray-200 rounded-lg focus:outline-none focus:border-aesa-blue text-sm">
+              </div>
+              <div class="flex gap-2 pt-1">
+                <button onclick="closeDirectoForm()" class="flex-1 px-4 py-2 rounded-lg text-gray-600 font-bold text-sm hover:bg-gray-200 transition-colors">Cancelar</button>
+                <button onclick="saveDirectoForm()" class="flex-1 px-4 py-2 rounded-lg bg-aesa-blue hover:bg-blue-900 text-white font-bold text-sm shadow-md transition-all">Guardar</button>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal de Zoom de Imagen -->
   <div id="zoomModal"
     class="fixed inset-0 bg-black/95 flex flex-col items-center justify-center z-[90] hidden transition-all duration-300 backdrop-blur-md opacity-0 p-4">
@@ -634,9 +846,15 @@
 
 
   <script>
-    if ('serviceWorker' in navigator) {
+    var isLocalDev = ['localhost', '127.0.0.1'].includes(location.hostname);
+    if ('serviceWorker' in navigator && !isLocalDev) {
       window.addEventListener('load', function() {
         navigator.serviceWorker.register('/sw.js');
+      });
+    } else if ('serviceWorker' in navigator && isLocalDev) {
+      // Evita servir un shell cacheado obsoleto cuando el server local no está corriendo
+      navigator.serviceWorker.getRegistrations().then(function(regs) {
+        regs.forEach(function(reg) { reg.unregister(); });
       });
     }
   </script>

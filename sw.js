@@ -1,4 +1,4 @@
-const CACHE = 'aesa-portal-v1';
+const CACHE = 'aesa-portal-v2';
 const ASSETS = ['/', '/index.html', '/app.js', '/LOGO.png', '/manifest.json'];
 
 self.addEventListener('install', function(e) {

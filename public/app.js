@@ -30,8 +30,8 @@ window.addEventListener('orientationchange', handleOrientationChangeForPacVideo)
 window.addEventListener('resize', handleOrientationChangeForPacVideo);
 
   // --- Config ---
-  const FALLBACK_IMAGE = "https://www.appsheet.com/template/gettablefileurl?appName=AESA-CL-63567360&tableName=13_WEB&fileName=%2FFOTOS%2F372b073b.LINK_FOTO_FILE.122512.jpg";
-  const EMERGENCY_IMAGE_URL = 'https://lh3.googleusercontent.com/d/1S4WjOgDQKLdOxyrZPr4WFbq-MPv-OVXT';
+  let FALLBACK_IMAGE = "https://www.appsheet.com/template/gettablefileurl?appName=AESA-CL-63567360&tableName=13_WEB&fileName=%2FFOTOS%2F372b073b.LINK_FOTO_FILE.122512.jpg";
+  let EMERGENCY_IMAGE_URL = 'https://lh3.googleusercontent.com/d/1S4WjOgDQKLdOxyrZPr4WFbq-MPv-OVXT';
 
   // Category Icons Mapping
   const CATEGORY_ICONS = {
@@ -135,6 +135,7 @@ window.addEventListener('resize', handleOrientationChangeForPacVideo);
         });
 
       loadDirectos();
+      loadPageConfig();
 
       // Event Listeners (robustos)
       const closeModalBtn = document.getElementById('closeModal');
@@ -1570,3 +1571,487 @@ document.addEventListener('DOMContentLoaded', function() {
     hidePwaBanner();
   });
 })();
+
+// --- Panel de Configuración (Admin) ---
+let pageConfig = {};
+
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function toDateInputValue(dateStr) {
+  const d = new Date(dateStr);
+  if (isNaN(d.getTime())) return '';
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return d.getFullYear() + '-' + mm + '-' + dd;
+}
+
+function getAdminAuth() {
+  try {
+    const raw = sessionStorage.getItem('adminAuth');
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function setAdminAuth(auth) {
+  try { sessionStorage.setItem('adminAuth', JSON.stringify(auth)); } catch (e) {}
+}
+
+function clearAdminAuth() {
+  try { sessionStorage.removeItem('adminAuth'); } catch (e) {}
+}
+
+function adminFetch(action, payload) {
+  const auth = getAdminAuth() || {};
+  return fetch('/api/admin', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: action, id: auth.id, pass: auth.pass, payload: payload || {} })
+  })
+    .then(function(r) { return r.json(); })
+    .then(function(response) {
+      if (response && response.status === 'error' && /usuario o contrase/i.test(response.message || '')) {
+        clearAdminAuth();
+        showConfigLogin();
+      }
+      return response;
+    });
+}
+
+// --- Configuración global de la página ---
+function loadPageConfig() {
+  fetch('/api/config')
+    .then(function(r) { return r.ok ? r.json() : {}; })
+    .then(function(cfg) { applyPageConfig(cfg); })
+    .catch(function() {});
+}
+
+function applyPageConfig(cfg) {
+  if (!cfg) return;
+  pageConfig = Object.assign({}, pageConfig, cfg);
+
+  if (cfg.TITULO_HEADER) {
+    const titleEl = document.getElementById('headerTitle');
+    if (titleEl) titleEl.textContent = cfg.TITULO_HEADER;
+  }
+  if (cfg.SUBTITULO_HEADER) {
+    const subEl = document.getElementById('headerSubtitle');
+    if (subEl) subEl.textContent = cfg.SUBTITULO_HEADER;
+  }
+  if (cfg.PIE_HEADER) {
+    const footEl = document.getElementById('headerFooter');
+    if (footEl) footEl.textContent = cfg.PIE_HEADER;
+  }
+  if (cfg.LOGO_URL) {
+    const logoEl = document.getElementById('headerLogo');
+    if (logoEl) logoEl.src = cfg.LOGO_URL;
+  }
+  if (cfg.FONDO_URL) {
+    document.body.style.backgroundImage =
+      "linear-gradient(rgba(0,0,0,0.50), rgba(0,0,0,0.50)), url('" + cfg.FONDO_URL + "')";
+  }
+  if (cfg.EMERGENCIA_IMG_URL) EMERGENCY_IMAGE_URL = cfg.EMERGENCIA_IMG_URL;
+  if (cfg.IMAGEN_FALLBACK) FALLBACK_IMAGE = cfg.IMAGEN_FALLBACK;
+}
+
+function refreshPublicData() {
+  fetch('/api/data')
+    .then(function(r) { return r.ok ? r.json() : []; })
+    .then(function(data) { if (data && data.length) initApp(data); })
+    .catch(function() {});
+}
+
+// --- Modal y login ---
+function openConfigModal() {
+  const modal = document.getElementById('configModal');
+  const container = document.getElementById('configContainer');
+  modal.classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+  setTimeout(function() {
+    modal.classList.add('opacity-100');
+    modal.classList.remove('opacity-0');
+    container.classList.remove('scale-95');
+  }, 10);
+
+  if (getAdminAuth()) {
+    showConfigPanel();
+  } else {
+    showConfigLogin();
+  }
+}
+
+function closeConfigModal() {
+  const modal = document.getElementById('configModal');
+  const container = document.getElementById('configContainer');
+  modal.classList.add('opacity-0');
+  modal.classList.remove('opacity-100');
+  container.classList.add('scale-95');
+  setTimeout(function() {
+    modal.classList.add('hidden');
+    document.body.style.overflow = '';
+  }, 300);
+}
+
+function showConfigLogin() {
+  document.getElementById('configLoginView').classList.remove('hidden');
+  document.getElementById('configPanelView').classList.add('hidden');
+  document.getElementById('configLogoutBtn').classList.add('hidden');
+  document.getElementById('cfgLoginError').classList.add('hidden');
+  document.getElementById('cfgLoginPass').value = '';
+}
+
+function showConfigPanel() {
+  document.getElementById('configLoginView').classList.add('hidden');
+  document.getElementById('configPanelView').classList.remove('hidden');
+  document.getElementById('configLogoutBtn').classList.remove('hidden');
+  fillGeneralForm();
+  switchConfigTab('general');
+}
+
+function attemptAdminLogin() {
+  const id = document.getElementById('cfgLoginId').value.trim();
+  const pass = document.getElementById('cfgLoginPass').value;
+  const errorEl = document.getElementById('cfgLoginError');
+  const btn = document.getElementById('cfgLoginBtn');
+  errorEl.classList.add('hidden');
+
+  if (!id || !pass) {
+    errorEl.textContent = 'Ingresa usuario y contraseña.';
+    errorEl.classList.remove('hidden');
+    return;
+  }
+
+  btn.disabled = true;
+  btn.classList.add('opacity-50');
+
+  fetch('/api/admin', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'adminLogin', id: id, pass: pass })
+  })
+    .then(function(r) { return r.json(); })
+    .then(function(response) {
+      btn.disabled = false;
+      btn.classList.remove('opacity-50');
+      if (response.status === 'success') {
+        setAdminAuth({ id: id, pass: pass });
+        showConfigPanel();
+      } else {
+        errorEl.textContent = response.message || 'Usuario o contraseña incorrectos.';
+        errorEl.classList.remove('hidden');
+      }
+    })
+    .catch(function() {
+      btn.disabled = false;
+      btn.classList.remove('opacity-50');
+      errorEl.textContent = 'Error de conexión. Intenta de nuevo.';
+      errorEl.classList.remove('hidden');
+    });
+}
+
+function logoutAdmin() {
+  clearAdminAuth();
+  showConfigLogin();
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+  const modal = document.getElementById('configModal');
+  if (modal) {
+    modal.addEventListener('click', function(e) {
+      if (e.target.id === 'configModal') closeConfigModal();
+    });
+  }
+});
+
+// --- Tabs ---
+function switchConfigTab(tab) {
+  const map = { general: 'configTabGeneral', documentos: 'configTabDocumentos', directos: 'configTabDirectos' };
+  Object.keys(map).forEach(function(t) {
+    document.getElementById(map[t]).classList.toggle('hidden', t !== tab);
+    document.getElementById('configTabBtn-' + t).classList.toggle('active', t === tab);
+  });
+  if (tab === 'documentos') loadAdminDocumentos();
+  if (tab === 'directos') loadAdminDirectos();
+}
+
+// --- Tab General ---
+function fillGeneralForm() {
+  document.getElementById('cfgTituloHeader').value = pageConfig.TITULO_HEADER || '';
+  document.getElementById('cfgSubtituloHeader').value = pageConfig.SUBTITULO_HEADER || '';
+  document.getElementById('cfgPieHeader').value = pageConfig.PIE_HEADER || '';
+  document.getElementById('cfgLogoUrl').value = pageConfig.LOGO_URL || '';
+  document.getElementById('cfgFondoUrl').value = pageConfig.FONDO_URL || '';
+  document.getElementById('cfgEmergenciaImgUrl').value = pageConfig.EMERGENCIA_IMG_URL || '';
+  document.getElementById('cfgImagenFallback').value = pageConfig.IMAGEN_FALLBACK || '';
+}
+
+function saveGeneralConfig() {
+  const btn = document.getElementById('cfgGeneralSaveBtn');
+  const payload = {
+    TITULO_HEADER: document.getElementById('cfgTituloHeader').value.trim(),
+    SUBTITULO_HEADER: document.getElementById('cfgSubtituloHeader').value.trim(),
+    PIE_HEADER: document.getElementById('cfgPieHeader').value.trim(),
+    LOGO_URL: document.getElementById('cfgLogoUrl').value.trim(),
+    FONDO_URL: document.getElementById('cfgFondoUrl').value.trim(),
+    EMERGENCIA_IMG_URL: document.getElementById('cfgEmergenciaImgUrl').value.trim(),
+    IMAGEN_FALLBACK: document.getElementById('cfgImagenFallback').value.trim()
+  };
+
+  btn.disabled = true;
+  btn.classList.add('opacity-50');
+
+  adminFetch('saveConfig', payload)
+    .then(function(response) {
+      btn.disabled = false;
+      btn.classList.remove('opacity-50');
+      if (response.status === 'success') {
+        applyPageConfig(payload);
+        showToast('Configuración guardada correctamente.', 'success');
+      } else {
+        showToast('Error al guardar: ' + (response.message || ''), 'error');
+      }
+    })
+    .catch(function() {
+      btn.disabled = false;
+      btn.classList.remove('opacity-50');
+      showToast('Error de conexión. Intenta de nuevo.', 'error');
+    });
+}
+
+// --- Tab Documentos ---
+function loadAdminDocumentos() {
+  const list = document.getElementById('configDocList');
+  list.innerHTML = '<p class="text-xs text-gray-400 text-center py-4">Cargando...</p>';
+  adminFetch('getAllDocumentos', {})
+    .then(function(response) {
+      if (Array.isArray(response)) {
+        renderAdminDocumentos(response);
+      } else {
+        list.innerHTML = '<p class="text-xs text-red-500 text-center py-4">' + escapeHtml(response.message || 'Error al cargar documentos.') + '</p>';
+      }
+    })
+    .catch(function() {
+      list.innerHTML = '<p class="text-xs text-red-500 text-center py-4">Error de conexión.</p>';
+    });
+}
+
+function renderAdminDocumentos(items) {
+  window._adminDocs = items;
+  const list = document.getElementById('configDocList');
+
+  const categorias = Array.from(new Set(items.map(function(i) { return i.CATEGORIA; }).filter(Boolean)));
+  const datalist = document.getElementById('configCategoriasList');
+  if (datalist) datalist.innerHTML = categorias.map(function(c) { return '<option value="' + escapeHtml(c) + '">'; }).join('');
+
+  if (!items.length) {
+    list.innerHTML = '<p class="text-xs text-gray-400 text-center py-4">No hay documentos todavía.</p>';
+    return;
+  }
+
+  list.innerHTML = items.map(function(item, idx) {
+    const estado = String(item.ESTADO || '').toLowerCase().trim();
+    const badge = estado === 'activo'
+      ? '<span class="text-[10px] font-bold text-green-700 bg-green-100 px-2 py-0.5 rounded-full">Activo</span>'
+      : '<span class="text-[10px] font-bold text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">Inactivo</span>';
+    return (
+      '<div class="flex items-center justify-between gap-2 p-2.5 bg-gray-50 rounded-lg border border-gray-100">' +
+        '<div class="min-w-0 flex-1">' +
+          '<p class="text-sm font-bold text-aesa-dark truncate">' + escapeHtml(item.TITULO || '(Sin título)') + '</p>' +
+          '<p class="text-[11px] text-gray-400 truncate flex items-center gap-1">' + escapeHtml(item.CATEGORIA || '') + badge + '</p>' +
+        '</div>' +
+        '<div class="flex items-center gap-1 shrink-0">' +
+          '<button onclick="openDocumentoForm(' + idx + ')" class="text-gray-400 hover:text-aesa-blue p-1.5 rounded-full hover:bg-blue-50"><span class="material-icons text-base">edit</span></button>' +
+          '<button onclick="deleteDocumentoConfirm(\'' + String(item.ID).replace(/'/g, "\\'") + '\')" class="text-gray-400 hover:text-red-600 p-1.5 rounded-full hover:bg-red-50"><span class="material-icons text-base">delete</span></button>' +
+        '</div>' +
+      '</div>'
+    );
+  }).join('');
+}
+
+function openDocumentoForm(idx) {
+  const wrap = document.getElementById('configDocFormWrap');
+  wrap.classList.remove('hidden');
+  const doc = (idx !== null && idx !== undefined && window._adminDocs) ? window._adminDocs[idx] : null;
+
+  document.getElementById('docFormId').value = doc ? doc.ID : '';
+  document.getElementById('docFormTitulo').value = doc ? (doc.TITULO || '') : '';
+  document.getElementById('docFormDescCorta').value = doc ? (doc.DESCRIPCION_CORTA || '') : '';
+  document.getElementById('docFormDescLarga').value = doc ? (doc.DESCRIPCION_LARGA || '') : '';
+  document.getElementById('docFormCategoria').value = doc ? (doc.CATEGORIA || '') : '';
+  document.getElementById('docFormFecha').value = doc && doc.FECHA ? toDateInputValue(doc.FECHA) : '';
+  document.getElementById('docFormLinkFoto').value = doc ? (doc.LINK_FOTO || '') : '';
+  document.getElementById('docFormLinkInfo').value = doc ? (doc.LINK_INFORMACION || '') : '';
+  document.getElementById('docFormOrden').value = doc ? (doc.ORDEN || 0) : 0;
+  document.getElementById('docFormEstado').value = (doc && String(doc.ESTADO || '').toLowerCase() === 'inactivo') ? 'inactivo' : 'activo';
+
+  wrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function closeDocumentoForm() {
+  document.getElementById('configDocFormWrap').classList.add('hidden');
+}
+
+function saveDocumentoForm() {
+  const titulo = document.getElementById('docFormTitulo').value.trim();
+  if (!titulo) {
+    showToast('El título es obligatorio.', 'warning');
+    return;
+  }
+  const payload = {
+    ID: document.getElementById('docFormId').value || '',
+    TITULO: titulo,
+    DESCRIPCION_CORTA: document.getElementById('docFormDescCorta').value.trim(),
+    DESCRIPCION_LARGA: document.getElementById('docFormDescLarga').value.trim(),
+    CATEGORIA: document.getElementById('docFormCategoria').value.trim() || 'Otros',
+    FECHA: document.getElementById('docFormFecha').value || new Date().toISOString(),
+    LINK_FOTO: document.getElementById('docFormLinkFoto').value.trim(),
+    LINK_INFORMACION: document.getElementById('docFormLinkInfo').value.trim(),
+    ORDEN: Number(document.getElementById('docFormOrden').value) || 0,
+    ESTADO: document.getElementById('docFormEstado').value
+  };
+
+  adminFetch('saveDocumento', payload)
+    .then(function(response) {
+      if (response.status === 'success') {
+        showToast('Documento guardado correctamente.', 'success');
+        closeDocumentoForm();
+        loadAdminDocumentos();
+        refreshPublicData();
+      } else {
+        showToast('Error al guardar: ' + (response.message || ''), 'error');
+      }
+    })
+    .catch(function() {
+      showToast('Error de conexión. Intenta de nuevo.', 'error');
+    });
+}
+
+function deleteDocumentoConfirm(id) {
+  if (!confirm('¿Eliminar este documento? Esta acción no se puede deshacer.')) return;
+  adminFetch('deleteDocumento', { ID: id })
+    .then(function(response) {
+      if (response.status === 'success') {
+        showToast('Documento eliminado.', 'success');
+        loadAdminDocumentos();
+        refreshPublicData();
+      } else {
+        showToast('Error al eliminar: ' + (response.message || ''), 'error');
+      }
+    })
+    .catch(function() {
+      showToast('Error de conexión. Intenta de nuevo.', 'error');
+    });
+}
+
+// --- Tab Accesos Directos ---
+function loadAdminDirectos() {
+  const list = document.getElementById('configDirList');
+  list.innerHTML = '<p class="text-xs text-gray-400 text-center py-4">Cargando...</p>';
+  adminFetch('getAllDirectos', {})
+    .then(function(response) {
+      if (Array.isArray(response)) {
+        renderAdminDirectos(response);
+      } else {
+        list.innerHTML = '<p class="text-xs text-red-500 text-center py-4">' + escapeHtml(response.message || 'Error al cargar.') + '</p>';
+      }
+    })
+    .catch(function() {
+      list.innerHTML = '<p class="text-xs text-red-500 text-center py-4">Error de conexión.</p>';
+    });
+}
+
+function renderAdminDirectos(items) {
+  window._adminDirectos = items;
+  const list = document.getElementById('configDirList');
+
+  if (!items.length) {
+    list.innerHTML = '<p class="text-xs text-gray-400 text-center py-4">No hay accesos directos todavía.</p>';
+    return;
+  }
+
+  list.innerHTML = items.map(function(item, idx) {
+    return (
+      '<div class="flex items-center justify-between gap-2 p-2.5 bg-gray-50 rounded-lg border border-gray-100">' +
+        '<div class="min-w-0 flex-1">' +
+          '<p class="text-sm font-bold text-aesa-dark truncate">' + escapeHtml(item.TITULO || '(Sin título)') + '</p>' +
+          '<p class="text-[11px] text-gray-400 truncate">' + escapeHtml(item.LINK || '') + '</p>' +
+        '</div>' +
+        '<div class="flex items-center gap-1 shrink-0">' +
+          '<button onclick="openDirectoForm(' + idx + ')" class="text-gray-400 hover:text-aesa-blue p-1.5 rounded-full hover:bg-blue-50"><span class="material-icons text-base">edit</span></button>' +
+          '<button onclick="deleteDirectoConfirm(\'' + String(item.ID).replace(/'/g, "\\'") + '\')" class="text-gray-400 hover:text-red-600 p-1.5 rounded-full hover:bg-red-50"><span class="material-icons text-base">delete</span></button>' +
+        '</div>' +
+      '</div>'
+    );
+  }).join('');
+}
+
+function openDirectoForm(idx) {
+  const wrap = document.getElementById('configDirFormWrap');
+  wrap.classList.remove('hidden');
+  const item = (idx !== null && idx !== undefined && window._adminDirectos) ? window._adminDirectos[idx] : null;
+
+  document.getElementById('dirFormId').value = item ? item.ID : '';
+  document.getElementById('dirFormTitulo').value = item ? (item.TITULO || '') : '';
+  document.getElementById('dirFormLink').value = item ? (item.LINK || '') : '';
+  document.getElementById('dirFormOrden').value = item ? (item.ORDEN || 0) : 0;
+
+  wrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function closeDirectoForm() {
+  document.getElementById('configDirFormWrap').classList.add('hidden');
+}
+
+function saveDirectoForm() {
+  const titulo = document.getElementById('dirFormTitulo').value.trim();
+  const link = document.getElementById('dirFormLink').value.trim();
+  if (!titulo || !link) {
+    showToast('Título y link son obligatorios.', 'warning');
+    return;
+  }
+  const payload = {
+    ID: document.getElementById('dirFormId').value || '',
+    TITULO: titulo,
+    LINK: link,
+    ORDEN: Number(document.getElementById('dirFormOrden').value) || 0
+  };
+
+  adminFetch('saveDirecto', payload)
+    .then(function(response) {
+      if (response.status === 'success') {
+        showToast('Acceso directo guardado.', 'success');
+        closeDirectoForm();
+        loadAdminDirectos();
+        loadDirectos();
+      } else {
+        showToast('Error al guardar: ' + (response.message || ''), 'error');
+      }
+    })
+    .catch(function() {
+      showToast('Error de conexión. Intenta de nuevo.', 'error');
+    });
+}
+
+function deleteDirectoConfirm(id) {
+  if (!confirm('¿Eliminar este acceso directo?')) return;
+  adminFetch('deleteDirecto', { ID: id })
+    .then(function(response) {
+      if (response.status === 'success') {
+        showToast('Acceso directo eliminado.', 'success');
+        loadAdminDirectos();
+        loadDirectos();
+      } else {
+        showToast('Error al eliminar: ' + (response.message || ''), 'error');
+      }
+    })
+    .catch(function() {
+      showToast('Error de conexión. Intenta de nuevo.', 'error');
+    });
+}

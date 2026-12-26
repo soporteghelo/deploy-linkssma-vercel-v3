@@ -623,9 +623,15 @@
 
 
   <script>
-    if ('serviceWorker' in navigator) {
+    var isLocalDev = ['localhost', '127.0.0.1'].includes(location.hostname);
+    if ('serviceWorker' in navigator && !isLocalDev) {
       window.addEventListener('load', function() {
         navigator.serviceWorker.register('/sw.js');
+      });
+    } else if ('serviceWorker' in navigator && isLocalDev) {
+      // Evita servir un shell cacheado obsoleto cuando el server local no está corriendo
+      navigator.serviceWorker.getRegistrations().then(function(regs) {
+        regs.forEach(function(reg) { reg.unregister(); });
       });
     }
   </script>

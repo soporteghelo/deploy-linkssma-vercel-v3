@@ -23,11 +23,293 @@ function doGet(e) {
       .setMimeType(ContentService.MimeType.JSON);
   }
 
+  if (action === 'getPageConfig') {
+    return jsonOut(getPageConfig());
+  }
+
   return HtmlService.createTemplateFromFile('Index')
     .evaluate()
     .setTitle('AESA - Portal de Gestión Documental')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+/**
+ * Maneja todas las acciones administrativas del panel de configuración.
+ * Requiere `id`/`pass` válidos (fila de la hoja CONFIG) en el body, excepto para 'adminLogin'.
+ */
+function doPost(e) {
+  let body = {};
+  try {
+    body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+  } catch (err) {
+    return jsonOut({ status: 'error', message: 'Body inválido' });
+  }
+
+  const action = body.action;
+  const auth = checkAdminAuth(body.id, body.pass);
+
+  if (action === 'adminLogin') {
+    return jsonOut(auth);
+  }
+
+  if (auth.status !== 'success') {
+    return jsonOut(auth);
+  }
+
+  const payload = body.payload || {};
+
+  switch (action) {
+    case 'getAllDocumentos':
+      return jsonOut(getAllDocumentosData());
+    case 'saveConfig':
+      return jsonOut(saveConfig(payload));
+    case 'saveDocumento':
+      return jsonOut(saveDocumento(payload));
+    case 'deleteDocumento':
+      return jsonOut(deleteDocumento(payload.ID));
+    case 'getAllDirectos':
+      return jsonOut(getDirectosData());
+    case 'saveDirecto':
+      return jsonOut(saveDirecto(payload));
+    case 'deleteDirecto':
+      return jsonOut(deleteDirecto(payload.ID));
+    default:
+      return jsonOut({ status: 'error', message: 'Acción no reconocida' });
+  }
+}
+
+function jsonOut(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+/**
+ * Valida credenciales de administrador contra la hoja CONFIG (columnas A=Id, B=Pass).
+ */
+function checkAdminAuth(id, pass) {
+  try {
+    if (!id || !pass) return { status: 'error', message: 'Usuario o contraseña incorrectos' };
+    const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+    const sheet = ss.getSheetByName('CONFIG');
+    if (!sheet) return { status: 'error', message: 'Hoja CONFIG no encontrada' };
+    const values = sheet.getDataRange().getValues();
+    values.shift(); // encabezados
+    const match = values.some(row => String(row[0]) === String(id) && String(row[1]) === String(pass));
+    return match ? { status: 'success' } : { status: 'error', message: 'Usuario o contraseña incorrectos' };
+  } catch (e) {
+    Logger.log('[ERROR] checkAdminAuth: ' + e.toString());
+    return { status: 'error', message: e.toString() };
+  }
+}
+
+/**
+ * Lee la configuración global del sitio desde la fila 2 de CONFIG.
+ * Cualquier columna que no sea ID/Pass se expone tal cual (header en mayúsculas como key).
+ */
+function getPageConfig() {
+  try {
+    const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+    const sheet = ss.getSheetByName('CONFIG');
+    if (!sheet) return {};
+    const values = sheet.getDataRange().getValues();
+    if (values.length < 2) return {};
+    const headers = values[0];
+    const row = values[1] || [];
+    const config = {};
+    headers.forEach((h, i) => {
+      const key = String(h || '').trim().toUpperCase();
+      if (!key || key === 'ID' || key === 'PASS') return;
+      config[key] = row[i] !== undefined ? row[i] : '';
+    });
+    return config;
+  } catch (e) {
+    Logger.log('[ERROR] getPageConfig: ' + e.toString());
+    return {};
+  }
+}
+
+/**
+ * Guarda la configuración global del sitio en la fila 2 de CONFIG.
+ */
+function saveConfig(payload) {
+  try {
+    const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+    const sheet = ss.getSheetByName('CONFIG');
+    if (!sheet) return { status: 'error', message: 'Hoja CONFIG no encontrada' };
+    const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+    headers.forEach((h, i) => {
+      const key = String(h || '').trim().toUpperCase();
+      if (!key || key === 'ID' || key === 'PASS') return;
+      if (Object.prototype.hasOwnProperty.call(payload, key)) {
+        sheet.getRange(2, i + 1).setValue(payload[key]);
+      }
+    });
+    return { status: 'success' };
+  } catch (e) {
+    Logger.log('[ERROR] saveConfig: ' + e.toString());
+    return { status: 'error', message: e.toString() };
+  }
+}
+
+function invalidateDataCache() {
+  try {
+    CacheService.getScriptCache().remove('DB_DOCUMENTOS_CACHE');
+  } catch (e) {
+    Logger.log('[WARN] invalidateDataCache: ' + e.toString());
+  }
+}
+
+/**
+ * Todas las filas de DB_DOCUMENTOS (activas e inactivas), para el listado del panel admin.
+ */
+function getAllDocumentosData() {
+  try {
+    const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+    const sheet = ss.getSheetByName('DB_DOCUMENTOS');
+    if (!sheet) return [];
+    const values = sheet.getDataRange().getValues();
+    if (values.length < 2) return [];
+    values.shift();
+    return values
+      .filter(row => row[0])
+      .map(row => ({
+        ID: row[0],
+        TITULO: row[1],
+        DESCRIPCION_CORTA: row[2],
+        DESCRIPCION_LARGA: row[3],
+        CATEGORIA: row[4],
+        FECHA: (row[5] instanceof Date) ? row[5].toISOString() : String(row[5]),
+        LINK_FOTO: row[6],
+        LINK_INFORMACION: row[7],
+        ORDEN: row[8],
+        ESTADO: row[9]
+      }));
+  } catch (e) {
+    Logger.log('[ERROR] getAllDocumentosData: ' + e.toString());
+    return [];
+  }
+}
+
+/**
+ * Crea o actualiza (por ID) una fila de DB_DOCUMENTOS.
+ */
+function saveDocumento(doc) {
+  try {
+    const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+    const sheet = ss.getSheetByName('DB_DOCUMENTOS');
+    if (!sheet) return { status: 'error', message: 'Hoja DB_DOCUMENTOS no encontrada' };
+
+    const values = sheet.getDataRange().getValues();
+    let rowIndex = -1;
+    for (let i = 1; i < values.length; i++) {
+      if (doc.ID && String(values[i][0]) === String(doc.ID)) { rowIndex = i + 1; break; }
+    }
+
+    const id = doc.ID || Utilities.getUuid();
+    const rowData = [
+      id,
+      doc.TITULO || '',
+      doc.DESCRIPCION_CORTA || '',
+      doc.DESCRIPCION_LARGA || '',
+      doc.CATEGORIA || '',
+      doc.FECHA || new Date(),
+      doc.LINK_FOTO || '',
+      doc.LINK_INFORMACION || '',
+      doc.ORDEN || 0,
+      doc.ESTADO || 'activo'
+    ];
+
+    if (rowIndex > 0) {
+      sheet.getRange(rowIndex, 1, 1, rowData.length).setValues([rowData]);
+    } else {
+      sheet.appendRow(rowData);
+    }
+
+    invalidateDataCache();
+    return { status: 'success', id: id };
+  } catch (e) {
+    Logger.log('[ERROR] saveDocumento: ' + e.toString());
+    return { status: 'error', message: e.toString() };
+  }
+}
+
+/**
+ * Elimina una fila de DB_DOCUMENTOS por ID.
+ */
+function deleteDocumento(id) {
+  try {
+    const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+    const sheet = ss.getSheetByName('DB_DOCUMENTOS');
+    if (!sheet) return { status: 'error', message: 'Hoja DB_DOCUMENTOS no encontrada' };
+
+    const values = sheet.getDataRange().getValues();
+    for (let i = 1; i < values.length; i++) {
+      if (String(values[i][0]) === String(id)) {
+        sheet.deleteRow(i + 1);
+        invalidateDataCache();
+        return { status: 'success' };
+      }
+    }
+    return { status: 'error', message: 'Documento no encontrado' };
+  } catch (e) {
+    Logger.log('[ERROR] deleteDocumento: ' + e.toString());
+    return { status: 'error', message: e.toString() };
+  }
+}
+
+/**
+ * Crea o actualiza (por ID) una fila de DIRECTOS.
+ */
+function saveDirecto(item) {
+  try {
+    const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+    const sheet = ss.getSheetByName('DIRECTOS');
+    if (!sheet) return { status: 'error', message: 'Hoja DIRECTOS no encontrada' };
+
+    const values = sheet.getDataRange().getValues();
+    let rowIndex = -1;
+    for (let i = 1; i < values.length; i++) {
+      if (item.ID && String(values[i][0]) === String(item.ID)) { rowIndex = i + 1; break; }
+    }
+
+    const id = item.ID || Utilities.getUuid();
+    const rowData = [id, Number(item.ORDEN) || 0, item.LINK || '', item.TITULO || ''];
+
+    if (rowIndex > 0) {
+      sheet.getRange(rowIndex, 1, 1, rowData.length).setValues([rowData]);
+    } else {
+      sheet.appendRow(rowData);
+    }
+
+    return { status: 'success', id: id };
+  } catch (e) {
+    Logger.log('[ERROR] saveDirecto: ' + e.toString());
+    return { status: 'error', message: e.toString() };
+  }
+}
+
+/**
+ * Elimina una fila de DIRECTOS por ID.
+ */
+function deleteDirecto(id) {
+  try {
+    const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+    const sheet = ss.getSheetByName('DIRECTOS');
+    if (!sheet) return { status: 'error', message: 'Hoja DIRECTOS no encontrada' };
+
+    const values = sheet.getDataRange().getValues();
+    for (let i = 1; i < values.length; i++) {
+      if (String(values[i][0]) === String(id)) {
+        sheet.deleteRow(i + 1);
+        return { status: 'success' };
+      }
+    }
+    return { status: 'error', message: 'Acceso directo no encontrado' };
+  } catch (e) {
+    Logger.log('[ERROR] deleteDirecto: ' + e.toString());
+    return { status: 'error', message: e.toString() };
+  }
 }
 
 function getActiveData() {
